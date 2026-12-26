@@ -18,6 +18,49 @@ function saveRecords() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
 }
 let records = loadRecords();
+
+/* ---------- one-time import via #import=<base64url JSON> ----------
+   Lets a user carry records from another version/device by opening a
+   personal link. Data stays in the URL fragment (never sent to a server)
+   and is removed from the address bar right after importing. */
+(function importFromHash() {
+  const m = location.hash.match(/^#import=([A-Za-z0-9_-]+)$/);
+  if (!m) return;
+  try {
+    const b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
+    const json = decodeURIComponent(escape(atob(b64)));
+    const incoming = JSON.parse(json);
+    if (Array.isArray(incoming)) {
+      const key = (r) => `${r.datetime}|${r.left}|${r.right}`;
+      const existing = new Set(records.map(key));
+      let added = 0;
+      for (const r of incoming) {
+        if (!r || !r.datetime || isNaN(new Date(r.datetime))) continue;
+        const rec = {
+          id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
+          type: "pumping",
+          datetime: new Date(r.datetime).toISOString(),
+          left: Number(r.left) || 0,
+          right: Number(r.right) || 0,
+          durationMin: Number(r.durationMin) || null,
+          inInventory: r.inInventory !== false,
+          refrigerated: r.refrigerated === true,
+          notes: typeof r.notes === "string" ? r.notes : "",
+          used: r.used === true,
+          usedAt: null,
+          createdAt: new Date().toISOString(),
+        };
+        if (rec.left + rec.right <= 0 || existing.has(key(rec))) continue;
+        records.push(rec);
+        existing.add(key(rec));
+        added++;
+      }
+      if (added) saveRecords();
+    }
+  } catch (e) { /* ignore malformed import links */ }
+  history.replaceState(null, "", location.pathname + location.search);
+})();
+
 let currentFilter = "all";
 let editingId = null;
 
