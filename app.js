@@ -19,45 +19,47 @@ function saveRecords() {
 }
 let records = loadRecords();
 
-/* ---------- one-time import via #import=<base64url JSON> ----------
-   Lets a user carry records from another version/device by opening a
-   personal link. Data stays in the URL fragment (never sent to a server)
-   and is removed from the address bar right after importing. */
+/* ---------- record transfer (import/export via personal link) ----------
+   Data stays in the URL fragment / clipboard, never sent to a server.
+   Needed because iOS home-screen apps and browsers keep separate storage. */
+function importRecords(incoming) {
+  if (!Array.isArray(incoming)) return 0;
+  const key = (r) => `${new Date(r.datetime).toISOString()}|${r.left}|${r.right}`;
+  const existing = new Set(records.map(key));
+  let added = 0;
+  for (const r of incoming) {
+    if (!r || !r.datetime || isNaN(new Date(r.datetime))) continue;
+    const rec = {
+      id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
+      type: "pumping",
+      datetime: new Date(r.datetime).toISOString(),
+      left: Number(r.left) || 0,
+      right: Number(r.right) || 0,
+      durationMin: Number(r.durationMin) || null,
+      inInventory: r.inInventory !== false,
+      refrigerated: r.refrigerated === true,
+      notes: typeof r.notes === "string" ? r.notes : "",
+      used: r.used === true,
+      usedAt: null,
+      createdAt: new Date().toISOString(),
+    };
+    if (rec.left + rec.right <= 0 || existing.has(key(rec))) continue;
+    records.push(rec);
+    existing.add(key(rec));
+    added++;
+  }
+  if (added) saveRecords();
+  return added;
+}
+function decodeImport(text) {
+  const m = String(text).match(/#import=([A-Za-z0-9_-]+)/) || String(text).trim().match(/^([A-Za-z0-9_-]+)$/);
+  if (!m) return null;
+  const b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
+  return JSON.parse(decodeURIComponent(escape(atob(b64))));
+}
 (function importFromHash() {
-  const m = location.hash.match(/^#import=([A-Za-z0-9_-]+)$/);
-  if (!m) return;
-  try {
-    const b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
-    const json = decodeURIComponent(escape(atob(b64)));
-    const incoming = JSON.parse(json);
-    if (Array.isArray(incoming)) {
-      const key = (r) => `${r.datetime}|${r.left}|${r.right}`;
-      const existing = new Set(records.map(key));
-      let added = 0;
-      for (const r of incoming) {
-        if (!r || !r.datetime || isNaN(new Date(r.datetime))) continue;
-        const rec = {
-          id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
-          type: "pumping",
-          datetime: new Date(r.datetime).toISOString(),
-          left: Number(r.left) || 0,
-          right: Number(r.right) || 0,
-          durationMin: Number(r.durationMin) || null,
-          inInventory: r.inInventory !== false,
-          refrigerated: r.refrigerated === true,
-          notes: typeof r.notes === "string" ? r.notes : "",
-          used: r.used === true,
-          usedAt: null,
-          createdAt: new Date().toISOString(),
-        };
-        if (rec.left + rec.right <= 0 || existing.has(key(rec))) continue;
-        records.push(rec);
-        existing.add(key(rec));
-        added++;
-      }
-      if (added) saveRecords();
-    }
-  } catch (e) { /* ignore malformed import links */ }
+  if (!location.hash.startsWith("#import=")) return;
+  try { importRecords(decodeImport(location.hash)); } catch (e) { /* ignore */ }
   history.replaceState(null, "", location.pathname + location.search);
 })();
 
@@ -362,3 +364,35 @@ if ("serviceWorker" in navigator) {
 
 render();
 setInterval(render, 60000); /* keep "○分前" fresh */
+
+/* ---------- transfer UI ---------- */
+$("import-btn").addEventListener("click", () => {
+  const msg = $("transfer-msg");
+  msg.hidden = false;
+  try {
+    const added = importRecords(decodeImport($("import-text").value));
+    msg.textContent = added ? `${added}件の記録を取り込みました。` : "取り込める新しい記録がありませんでした（すでに取り込み済みかもしれません）。";
+    if (added) { $("import-text").value = ""; render(); }
+  } catch (e) {
+    msg.textContent = "リンクを読み取れませんでした。引き継ぎリンクをそのまま貼ってください。";
+  }
+});
+$("export-btn").addEventListener("click", async () => {
+  const msg = $("transfer-msg");
+  msg.hidden = false;
+  const data = records.map((r) => ({
+    datetime: r.datetime, left: r.left, right: r.right,
+    durationMin: r.durationMin, inInventory: r.inInventory,
+    refrigerated: r.refrigerated, notes: r.notes, used: r.used,
+  }));
+  const code = btoa(unescape(encodeURIComponent(JSON.stringify(data))))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const link = `${location.origin}${location.pathname}#import=${code}`;
+  try {
+    await navigator.clipboard.writeText(link);
+    msg.textContent = "引き継ぎリンクをコピーしました。移したい先で開くか、貼って取り込んでください。";
+  } catch (e) {
+    $("import-text").value = link;
+    msg.textContent = "上の欄に引き継ぎリンクを出しました。長押しでコピーしてください。";
+  }
+});

@@ -183,3 +183,11 @@ button{font:inherit;cursor:pointer;color:inherit;background:none;border:none}
   .overlay{align-items:center}
   .sheet{border-radius:26px}
 }
+
+/* 記録の引き継ぎ */
+.transfer-card{margin-top:16px;padding:16px}
+.transfer-note{font-size:13px;color:#6b5a4a;margin:6px 0 10px;line-height:1.5}
+.transfer-card textarea{width:100%;box-sizing:border-box;border:1px solid #e3d5c3;border-radius:12px;padding:10px;font-size:13px;background:#fffdf8}
+.transfer-actions{display:flex;gap:10px;margin-top:10px}
+.transfer-actions .btn{flex:1}
+.transfer-msg{font-size:13px;margin-top:10px;color:#4a7a4a}

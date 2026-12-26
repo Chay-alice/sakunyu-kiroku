@@ -69,6 +69,16 @@
     </div>
     <div id="records-list"></div>
     <p class="device-note">保存期限は目安です（冷蔵4日・冷凍6か月）。</p>
+    <div class="card transfer-card">
+      <h2 class="graph-title">記録の引き継ぎ</h2>
+      <p class="transfer-note">別のブラウザやホーム画面アプリから記録を移すときは、引き継ぎリンクを貼ってください。</p>
+      <textarea id="import-text" rows="3" placeholder="引き継ぎリンクを貼る"></textarea>
+      <div class="transfer-actions">
+        <button class="btn btn-ghost" id="export-btn" type="button">引き継ぎリンクをコピー</button>
+        <button class="btn btn-primary" id="import-btn" type="button">取り込む</button>
+      </div>
+      <p class="transfer-msg" id="transfer-msg" hidden></p>
+    </div>
   </section>
 </main>
 
