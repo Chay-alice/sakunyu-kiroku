@@ -1,0 +1,321 @@
+"use strict";
+/* 搾乳記録 PWA — records live only in this device's localStorage.
+   Structure is extensible: each record has a `type` ("pumping" for now),
+   so feeding / diaper records can be added later without migrating data. */
+
+const STORAGE_KEY = "sakunyu.records.v1";
+const $ = (id) => document.getElementById(id);
+
+/* ---------- storage ---------- */
+function loadRecords() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list : [];
+  } catch (e) { return []; }
+}
+function saveRecords() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+}
+let records = loadRecords();
+let currentFilter = "all";
+let editingId = null;
+
+/* ---------- date helpers ---------- */
+const pad = (n) => String(n).padStart(2, "0");
+function toLocalInputValue(d) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function dayKey(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+function fmtDate(d) { return `${d.getMonth() + 1}月${d.getDate()}日（${WEEKDAYS[d.getDay()]}）`; }
+function fmtTime(d) { return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function fmtShort(d) { return `${d.getMonth() + 1}/${d.getDate()}`; }
+function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+function addMonths(d, n) { const x = new Date(d); x.setMonth(x.getMonth() + n); return x; }
+function elapsedText(from, now) {
+  const mins = Math.max(0, Math.floor((now - from) / 60000));
+  if (mins < 1) return "たった今";
+  if (mins < 60) return `${mins}分前`;
+  const h = Math.floor(mins / 60), m = mins % 60;
+  if (h < 24) return m ? `${h}時間${m}分前` : `${h}時間前`;
+  const days = Math.floor(h / 24);
+  return `${days}日前`;
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+/* ---------- derived data ---------- */
+const total = (r) => (Number(r.left) || 0) + (Number(r.right) || 0);
+const sorted = () => [...records].sort((a, b) => new Date(b.datetime) - new Date(a.datetime));
+const inStock = (r) => r.inInventory && !r.used;
+function expiryOf(r) {
+  const d = new Date(r.datetime);
+  return r.refrigerated
+    ? { label: "冷蔵", until: addDays(d, 4) }
+    : { label: "冷凍", until: addMonths(d, 6) };
+}
+
+/* ---------- rendering ---------- */
+function recordHtml(r, { showUseButton }) {
+  const d = new Date(r.datetime);
+  const exp = r.inInventory ? expiryOf(r) : null;
+  const over = exp && !r.used && exp.until < new Date();
+  const badges = [];
+  if (r.inInventory && !r.used) badges.push('<span class="badge stock">在庫中</span>');
+  if (r.used) badges.push('<span class="badge used">使用済み</span>');
+  if (!r.inInventory) badges.push('<span class="badge">在庫なし</span>');
+  if (exp && !r.used) badges.push(`<span class="badge expiry${over ? " over" : ""}">${exp.label}・${fmtShort(exp.until)}まで目安</span>`);
+  const detail = [`左 ${r.left || 0}ml`, `右 ${r.right || 0}ml`];
+  if (r.durationMin) detail.push(`${r.durationMin}分`);
+  return `<article class="record" data-id="${r.id}">
+    <div class="record-top">
+      <span class="record-time">${fmtTime(d)}</span>
+      <span class="record-total">${total(r)}<span class="unit"> ml</span></span>
+    </div>
+    <p class="record-detail">${detail.join(" ・ ")}</p>
+    ${r.notes ? `<p class="record-notes">${escapeHtml(r.notes)}</p>` : ""}
+    <div class="badges">${badges.join("")}</div>
+    <div class="record-actions">
+      ${showUseButton && inStock(r) ? `<button class="btn btn-use" data-action="use" type="button">使った</button>` : ""}
+      <button class="btn btn-edit" data-action="edit" type="button">編集</button>
+    </div>
+  </article>`;
+}
+function groupedHtml(list, opts) {
+  if (!list.length) return "";
+  const groups = new Map();
+  for (const r of list) {
+    const k = dayKey(new Date(r.datetime));
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(r);
+  }
+  const todayK = dayKey(new Date());
+  const yestK = dayKey(addDays(new Date(), -1));
+  return [...groups.entries()].map(([k, items]) => {
+    const d = new Date(items[0].datetime);
+    const label = k === todayK ? `今日・${fmtDate(d)}` : k === yestK ? `昨日・${fmtDate(d)}` : fmtDate(d);
+    const dayTotal = items.reduce((s, r) => s + total(r), 0);
+    return `<section class="date-group">
+      <h3 class="date-title">${label}　${dayTotal}ml</h3>
+      ${items.map((r) => recordHtml(r, opts)).join("")}
+    </section>`;
+  }).join("");
+}
+
+function render() {
+  const now = new Date();
+  const all = sorted();
+  const today = all.filter((r) => dayKey(new Date(r.datetime)) === dayKey(now));
+  const stock = all.filter(inStock);
+
+  $("home-date").textContent = `今日 ・ ${fmtDate(now)}`;
+  const last = all[0];
+  $("home-sub").textContent = today.length
+    ? `今日${today.length}回 ・ 前回 ${fmtTime(new Date(last.datetime))}（${elapsedText(new Date(last.datetime), now)}）`
+    : "今日はまだ記録がありません";
+  $("today-total").textContent = today.reduce((s, r) => s + total(r), 0);
+  $("stock-total").textContent = stock.reduce((s, r) => s + total(r), 0);
+  $("stock-count").textContent = stock.length ? `在庫中 ${stock.length}件` : "";
+  $("last-session").textContent = last
+    ? `前回は ${fmtTime(new Date(last.datetime))}（${elapsedText(new Date(last.datetime), now)}）・ ${total(last)}ml`
+    : "＋記録ボタンから最初の記録をどうぞ";
+
+  $("home-inventory").innerHTML = stock.length
+    ? groupedHtml(stock, { showUseButton: true })
+    : '<div class="empty">在庫はまだありません。<br>搾乳したら記録してみましょう。</div>';
+
+  /* graph: last 7 days */
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = addDays(now, -i);
+    const sum = all.filter((r) => dayKey(new Date(r.datetime)) === dayKey(d))
+      .reduce((s, r) => s + total(r), 0);
+    days.push({ d, sum, isToday: i === 0 });
+  }
+  const max = Math.max(...days.map((x) => x.sum), 1);
+  $("graph").innerHTML = days.map(({ d, sum, isToday }) => `
+    <div class="bar-col">
+      <span class="bar-val">${sum || ""}</span>
+      <div class="bar${isToday ? " today" : ""}" style="height:${Math.max(3, Math.round(sum / max * 78))}px"></div>
+      <span class="bar-day${isToday ? " today" : ""}">${isToday ? "今日" : WEEKDAYS[d.getDay()]}</span>
+    </div>`).join("");
+
+  const filtered = all.filter((r) =>
+    currentFilter === "all" ? true :
+    currentFilter === "stock" ? inStock(r) : r.used);
+  const emptyMsg = currentFilter === "used"
+    ? "使用済みの記録はまだありません。"
+    : currentFilter === "stock"
+      ? "在庫中の記録はまだありません。"
+      : "記録はまだありません。<br>＋記録ボタンから追加できます。";
+  $("records-list").innerHTML = filtered.length
+    ? groupedHtml(filtered, { showUseButton: true })
+    : `<div class="empty">${emptyMsg}</div>`;
+}
+
+/* ---------- views / tabs ---------- */
+function showView(name) {
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${name}`));
+  document.querySelectorAll(".tab[data-view]").forEach((t) => t.classList.toggle("active", t.dataset.view === name));
+  window.scrollTo({ top: 0 });
+}
+document.querySelectorAll(".tab[data-view]").forEach((t) =>
+  t.addEventListener("click", () => showView(t.dataset.view)));
+$("goto-records").addEventListener("click", () => showView("records"));
+document.querySelectorAll(".filter").forEach((f) => f.addEventListener("click", () => {
+  currentFilter = f.dataset.filter;
+  document.querySelectorAll(".filter").forEach((x) => x.classList.toggle("active", x === f));
+  render();
+}));
+
+/* ---------- record actions (use / edit) ---------- */
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-action]");
+  if (!btn) return;
+  const id = btn.closest(".record").dataset.id;
+  const r = records.find((x) => x.id === id);
+  if (!r) return;
+  if (btn.dataset.action === "use") {
+    r.used = true;
+    r.usedAt = new Date().toISOString();
+    saveRecords(); render();
+  } else if (btn.dataset.action === "edit") {
+    openForm(r);
+  }
+});
+
+/* ---------- form ---------- */
+function updateFormTotal() {
+  $("f-total").textContent = (Number($("f-left").value) || 0) + (Number($("f-right").value) || 0);
+}
+["f-left", "f-right"].forEach((id) => $(id).addEventListener("input", updateFormTotal));
+
+function openForm(record, preset) {
+  editingId = record ? record.id : null;
+  $("form-title").textContent = record ? "記録を編集" : "搾乳を記録";
+  $("form-delete").hidden = !record;
+  $("form-error").hidden = true;
+  const src = record || preset || {};
+  $("f-datetime").value = toLocalInputValue(src.datetime ? new Date(src.datetime) : new Date());
+  $("f-left").value = src.left ?? "";
+  $("f-right").value = src.right ?? "";
+  $("f-duration").value = src.durationMin ?? "";
+  $("f-inventory").checked = src.inInventory !== false;
+  $("f-refrigerated").checked = src.refrigerated === true; /* default OFF: frozen */
+  $("f-notes").value = src.notes || "";
+  updateFormTotal();
+  $("form-overlay").hidden = false;
+  document.body.style.overflow = "hidden";
+}
+function closeForm() {
+  $("form-overlay").hidden = true;
+  document.body.style.overflow = "";
+}
+$("add-btn").addEventListener("click", () => openForm(null));
+$("form-close").addEventListener("click", closeForm);
+$("form-overlay").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeForm(); });
+
+$("record-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const left = Number($("f-left").value) || 0;
+  const right = Number($("f-right").value) || 0;
+  if (left + right <= 0) { $("form-error").hidden = false; return; }
+  const data = {
+    type: "pumping",
+    datetime: new Date($("f-datetime").value).toISOString(),
+    left, right,
+    durationMin: Number($("f-duration").value) || null,
+    inInventory: $("f-inventory").checked,
+    refrigerated: $("f-refrigerated").checked,
+    notes: $("f-notes").value.trim(),
+  };
+  if (editingId) {
+    const r = records.find((x) => x.id === editingId);
+    Object.assign(r, data);
+    if (!r.inInventory) { r.used = false; r.usedAt = null; }
+  } else {
+    records.push({
+      id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
+      ...data, used: false, usedAt: null, createdAt: new Date().toISOString(),
+    });
+  }
+  saveRecords(); closeForm(); render();
+});
+$("form-delete").addEventListener("click", () => {
+  if (!editingId) return;
+  if (!confirm("この記録を削除しますか？")) return;
+  records = records.filter((r) => r.id !== editingId);
+  saveRecords(); closeForm(); render();
+});
+
+/* ---------- timer ---------- */
+let timer = null; /* {startedAt, accumulatedMs, runningSince, interval} */
+function timerElapsedMs() {
+  if (!timer) return 0;
+  return timer.accumulatedMs + (timer.runningSince ? Date.now() - timer.runningSince : 0);
+}
+function drawTimer() {
+  const s = Math.floor(timerElapsedMs() / 1000);
+  $("timer-time").textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
+}
+$("start-btn").addEventListener("click", () => {
+  timer = { startedAt: new Date(), accumulatedMs: 0, runningSince: Date.now(), interval: null };
+  $("timer-start").textContent = `${fmtTime(timer.startedAt)} から`;
+  $("timer-pause").textContent = "一時停止";
+  drawTimer();
+  timer.interval = setInterval(drawTimer, 500);
+  $("timer-overlay").hidden = false;
+  document.body.style.overflow = "hidden";
+});
+function endTimer() {
+  if (timer) clearInterval(timer.interval);
+  $("timer-overlay").hidden = true;
+  document.body.style.overflow = "";
+}
+$("timer-pause").addEventListener("click", () => {
+  if (!timer) return;
+  if (timer.runningSince) {
+    timer.accumulatedMs += Date.now() - timer.runningSince;
+    timer.runningSince = null;
+    $("timer-pause").textContent = "再開する";
+  } else {
+    timer.runningSince = Date.now();
+    $("timer-pause").textContent = "一時停止";
+  }
+  drawTimer();
+});
+$("timer-cancel").addEventListener("click", () => { endTimer(); timer = null; });
+$("timer-finish").addEventListener("click", () => {
+  const minutes = Math.max(1, Math.round(timerElapsedMs() / 60000));
+  const startedAt = timer.startedAt;
+  endTimer(); timer = null;
+  openForm(null, { datetime: startedAt.toISOString(), durationMin: minutes });
+});
+
+/* ---------- seasonal background ---------- */
+if (new Date().getMonth() === 11) document.body.classList.add("xmas");
+
+/* ---------- install prompt ---------- */
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  $("install-wrap").hidden = false;
+});
+$("install-btn").addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  $("install-wrap").hidden = true;
+});
+
+/* ---------- service worker ---------- */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+
+render();
+setInterval(render, 60000); /* keep "○分前" fresh */
