@@ -1,6 +1,6 @@
 /* 搾乳記録 service worker — cache-first for the app shell so it opens offline.
    Bump CACHE_VERSION whenever files change. */
-const CACHE_VERSION = "sakunyu-v5";
+const CACHE_VERSION = "sakunyu-v6";
 const ASSETS = [
   ".",
   "index.html",

@@ -161,6 +161,9 @@ function render() {
     ? `今日${today.length}回 ・ 前回 ${fmtTime(new Date(last.datetime))}（${elapsedText(new Date(last.datetime), now)}）`
     : "今日はまだ記録がありません";
   $("today-total").textContent = today.reduce((s, r) => s + total(r), 0);
+  $("today-sides").innerHTML = today.length
+    ? `<span class="legend-dot legend-left"></span>左 ${today.reduce((s, r) => s + (Number(r.left) || 0), 0)}ml　<span class="legend-dot legend-right"></span>右 ${today.reduce((s, r) => s + (Number(r.right) || 0), 0)}ml`
+    : "";
   $("stock-total").textContent = stock.reduce((s, r) => s + total(r), 0);
   $("stock-count").textContent = stock.length ? `在庫中 ${stock.length}件` : "";
   $("last-session").textContent = last
@@ -188,6 +191,7 @@ function render() {
     return `
     <div class="bar-col" title="左 ${left}ml・右 ${right}ml">
       <span class="bar-val">${sum || ""}</span>
+      <span class="bar-sides">${sum ? `左${left}<br>右${right}` : ""}</span>
       <div class="bar${isToday ? " today" : ""}" style="height:${h}px">
         ${rh ? `<div class="bar-seg bar-right" style="height:${rh}px"></div>` : ""}
         ${lh ? `<div class="bar-seg bar-left" style="height:${lh}px"></div>` : ""}
