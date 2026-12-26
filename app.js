@@ -161,7 +161,7 @@ function render() {
     ? `今日${today.length}回 ・ 前回 ${fmtTime(new Date(last.datetime))}（${elapsedText(new Date(last.datetime), now)}）`
     : "今日はまだ記録がありません";
   $("today-total").textContent = today.reduce((s, r) => s + total(r), 0);
-  $("today-sides").innerHTML = today.length
+  ($("today-sides") || {}).innerHTML = today.length
     ? `<span class="legend-dot legend-left"></span>左 ${today.reduce((s, r) => s + (Number(r.left) || 0), 0)}ml　<span class="legend-dot legend-right"></span>右 ${today.reduce((s, r) => s + (Number(r.right) || 0), 0)}ml`
     : "";
   $("stock-total").textContent = stock.reduce((s, r) => s + total(r), 0);
@@ -372,7 +372,17 @@ $("install-btn").addEventListener("click", async () => {
 
 /* ---------- service worker ---------- */
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (reloading) return;
+    reloading = true;
+    location.reload();
+  });
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js")
+      .then((reg) => reg.update())
+      .catch(() => {});
+  });
 }
 
 render();
