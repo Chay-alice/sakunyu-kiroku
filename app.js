@@ -175,17 +175,26 @@ function render() {
   const days = [];
   for (let i = 6; i >= 0; i--) {
     const d = addDays(now, -i);
-    const sum = all.filter((r) => dayKey(new Date(r.datetime)) === dayKey(d))
-      .reduce((s, r) => s + total(r), 0);
-    days.push({ d, sum, isToday: i === 0 });
+    const dayRecs = all.filter((r) => dayKey(new Date(r.datetime)) === dayKey(d));
+    const left = dayRecs.reduce((s, r) => s + (Number(r.left) || 0), 0);
+    const right = dayRecs.reduce((s, r) => s + (Number(r.right) || 0), 0);
+    days.push({ d, left, right, sum: left + right, isToday: i === 0 });
   }
   const max = Math.max(...days.map((x) => x.sum), 1);
-  $("graph").innerHTML = days.map(({ d, sum, isToday }) => `
-    <div class="bar-col">
+  $("graph").innerHTML = days.map(({ d, left, right, sum, isToday }) => {
+    const h = Math.max(3, Math.round(sum / max * 78));
+    const lh = sum ? Math.round(h * left / sum) : 0;
+    const rh = sum ? h - lh : 0;
+    return `
+    <div class="bar-col" title="左 ${left}ml・右 ${right}ml">
       <span class="bar-val">${sum || ""}</span>
-      <div class="bar${isToday ? " today" : ""}" style="height:${Math.max(3, Math.round(sum / max * 78))}px"></div>
+      <div class="bar${isToday ? " today" : ""}" style="height:${h}px">
+        ${rh ? `<div class="bar-seg bar-right" style="height:${rh}px"></div>` : ""}
+        ${lh ? `<div class="bar-seg bar-left" style="height:${lh}px"></div>` : ""}
+      </div>
       <span class="bar-day${isToday ? " today" : ""}">${isToday ? "今日" : WEEKDAYS[d.getDay()]}</span>
-    </div>`).join("");
+    </div>`;
+  }).join("");
 
   const filtered = all.filter((r) =>
     currentFilter === "all" ? true :
