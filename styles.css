@@ -205,3 +205,15 @@ button{font:inherit;cursor:pointer;color:inherit;background:none;border:none}
 .month-graph .bar{max-width:none;border-radius:3px 3px 1px 1px}
 .month-graph .bar-day{font-size:9px;white-space:nowrap}
 #month-summary{margin-left:auto;font-weight:700}
+
+.legend-total{background:#b07d2b}
+.month-graph{display:block;height:auto}
+.line-chart{width:100%;height:auto;display:block}
+.line-grid{stroke:#eee0cc;stroke-width:1}
+.line-axis{stroke:#d9c6a8;stroke-width:1}
+.line-label{font-size:9px;fill:var(--brown-soft)}
+.line-area{fill:rgba(246,207,107,.28)}
+.line-total{fill:none;stroke:#b07d2b;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
+.line-left{fill:none;stroke:var(--mustard);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.line-right{fill:none;stroke:#7fb8d8;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.line-dot{fill:#b07d2b;stroke:#fff;stroke-width:1}

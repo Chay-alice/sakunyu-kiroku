@@ -214,19 +214,32 @@ function render() {
   const mdaysWith = mdays.filter((x) => x.sum > 0).length;
   if ($("month-summary")) $("month-summary").textContent = mtotal
     ? `合計 ${mtotal}ml・平均 ${Math.round(mtotal / Math.max(mdaysWith, 1))}ml/日` : "";
-  if ($("month-graph")) $("month-graph").innerHTML = mdays.map(({ d, left, right, sum, isToday, showLabel }) => {
-    const h = Math.max(3, Math.round(sum / mmax * 88));
-    const lh = sum ? Math.round(h * left / sum) : 0;
-    const rh = sum ? h - lh : 0;
-    return `
-    <div class="bar-col" title="${d.getMonth() + 1}/${d.getDate()} 合計${sum}ml（左${left}・右${right}）">
-      <div class="bar${isToday ? " today" : ""}" style="height:${h}px">
-        ${rh ? `<div class="bar-seg bar-right" style="height:${rh}px"></div>` : ""}
-        ${lh ? `<div class="bar-seg bar-left" style="height:${lh}px"></div>` : ""}
-      </div>
-      <span class="bar-day${isToday ? " today" : ""}">${isToday ? "今日" : showLabel ? `${d.getMonth() + 1}/${d.getDate()}` : ""}</span>
-    </div>`;
-  }).join("");
+  if ($("month-graph")) {
+    const W = 320, H = 118, PL = 30, PR = 8, PT = 12, PB = 20;
+    const iw = W - PL - PR, ih = H - PT - PB;
+    const X = (i) => PL + iw * i / (mdays.length - 1);
+    const Y = (v) => PT + ih - ih * v / mmax;
+    const pts = (key) => mdays.map((x, i) => `${X(i).toFixed(1)},${Y(x[key]).toFixed(1)}`).join(" ");
+    const area = `${PL},${PT + ih} ` + pts("sum") + ` ${PL + iw},${PT + ih}`;
+    const labels = mdays.map((x, i) => x.showLabel || x.isToday
+      ? `<text x="${X(i)}" y="${H - 4}" class="line-label" text-anchor="${i === 0 ? "start" : x.isToday ? "end" : "middle"}">${x.isToday ? "今日" : `${x.d.getMonth() + 1}/${x.d.getDate()}`}</text>` : "").join("");
+    const dots = mdays.map((x, i) => x.sum
+      ? `<circle cx="${X(i)}" cy="${Y(x.sum)}" r="${x.isToday ? 3.5 : 2}" class="line-dot"><title>${x.d.getMonth() + 1}/${x.d.getDate()} 合計${x.sum}ml（左${x.left}・右${x.right}）</title></circle>` : "").join("");
+    $("month-graph").innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}" class="line-chart" role="img" aria-label="直近1ヶ月の搾乳量の推移">
+      <line x1="${PL}" y1="${PT}" x2="${PL + iw}" y2="${PT}" class="line-grid"/>
+      <line x1="${PL}" y1="${PT + ih / 2}" x2="${PL + iw}" y2="${PT + ih / 2}" class="line-grid"/>
+      <line x1="${PL}" y1="${PT + ih}" x2="${PL + iw}" y2="${PT + ih}" class="line-axis"/>
+      <text x="${PL - 4}" y="${PT + 3}" class="line-label" text-anchor="end">${mmax}</text>
+      <text x="${PL - 4}" y="${PT + ih / 2 + 3}" class="line-label" text-anchor="end">${Math.round(mmax / 2)}</text>
+      <text x="${PL - 4}" y="${PT + ih + 3}" class="line-label" text-anchor="end">0</text>
+      <polygon points="${area}" class="line-area"/>
+      <polyline points="${pts("left")}" class="line-left"/>
+      <polyline points="${pts("right")}" class="line-right"/>
+      <polyline points="${pts("sum")}" class="line-total"/>
+      ${dots}${labels}
+    </svg>`;
+  }
 
   const filtered = all.filter((r) =>
     currentFilter === "all" ? true :
