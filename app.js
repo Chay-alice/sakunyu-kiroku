@@ -200,6 +200,34 @@ function render() {
     </div>`;
   }).join("");
 
+  /* graph: last 30 days */
+  const mdays = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = addDays(now, -i);
+    const dayRecs = all.filter((r) => dayKey(new Date(r.datetime)) === dayKey(d));
+    const left = dayRecs.reduce((s, r) => s + (Number(r.left) || 0), 0);
+    const right = dayRecs.reduce((s, r) => s + (Number(r.right) || 0), 0);
+    mdays.push({ d, left, right, sum: left + right, isToday: i === 0, showLabel: i % 7 === 0 || i === 29 });
+  }
+  const mmax = Math.max(...mdays.map((x) => x.sum), 1);
+  const mtotal = mdays.reduce((s, x) => s + x.sum, 0);
+  const mdaysWith = mdays.filter((x) => x.sum > 0).length;
+  if ($("month-summary")) $("month-summary").textContent = mtotal
+    ? `合計 ${mtotal}ml・平均 ${Math.round(mtotal / Math.max(mdaysWith, 1))}ml/日` : "";
+  if ($("month-graph")) $("month-graph").innerHTML = mdays.map(({ d, left, right, sum, isToday, showLabel }) => {
+    const h = Math.max(3, Math.round(sum / mmax * 88));
+    const lh = sum ? Math.round(h * left / sum) : 0;
+    const rh = sum ? h - lh : 0;
+    return `
+    <div class="bar-col" title="${d.getMonth() + 1}/${d.getDate()} 合計${sum}ml（左${left}・右${right}）">
+      <div class="bar${isToday ? " today" : ""}" style="height:${h}px">
+        ${rh ? `<div class="bar-seg bar-right" style="height:${rh}px"></div>` : ""}
+        ${lh ? `<div class="bar-seg bar-left" style="height:${lh}px"></div>` : ""}
+      </div>
+      <span class="bar-day${isToday ? " today" : ""}">${isToday ? "今日" : showLabel ? `${d.getMonth() + 1}/${d.getDate()}` : ""}</span>
+    </div>`;
+  }).join("");
+
   const filtered = all.filter((r) =>
     currentFilter === "all" ? true :
     currentFilter === "stock" ? inStock(r) : r.used);
