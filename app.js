@@ -181,17 +181,17 @@ function render() {
     const dayRecs = all.filter((r) => dayKey(new Date(r.datetime)) === dayKey(d));
     const left = dayRecs.reduce((s, r) => s + (Number(r.left) || 0), 0);
     const right = dayRecs.reduce((s, r) => s + (Number(r.right) || 0), 0);
-    days.push({ d, left, right, sum: left + right, isToday: i === 0 });
+    days.push({ d, left, right, sum: left + right, count: dayRecs.length, isToday: i === 0 });
   }
   const max = Math.max(...days.map((x) => x.sum), 1);
-  $("graph").innerHTML = days.map(({ d, left, right, sum, isToday }) => {
+  $("graph").innerHTML = days.map(({ d, left, right, sum, count, isToday }) => {
     const h = Math.max(3, Math.round(sum / max * 78));
     const lh = sum ? Math.round(h * left / sum) : 0;
     const rh = sum ? h - lh : 0;
     return `
-    <div class="bar-col" title="左 ${left}ml・右 ${right}ml">
+    <div class="bar-col" title="${count}回・左 ${left}ml・右 ${right}ml">
       <span class="bar-val">${sum || ""}</span>
-      <span class="bar-sides">${sum ? `左${left}<br>右${right}` : ""}</span>
+      <span class="bar-sides">${sum ? `左${left}<br>右${right}<br>${count}回` : ""}</span>
       <div class="bar${isToday ? " today" : ""}" style="height:${h}px">
         ${rh ? `<div class="bar-seg bar-right" style="height:${rh}px"></div>` : ""}
         ${lh ? `<div class="bar-seg bar-left" style="height:${lh}px"></div>` : ""}
@@ -207,7 +207,7 @@ function render() {
     const dayRecs = all.filter((r) => dayKey(new Date(r.datetime)) === dayKey(d));
     const left = dayRecs.reduce((s, r) => s + (Number(r.left) || 0), 0);
     const right = dayRecs.reduce((s, r) => s + (Number(r.right) || 0), 0);
-    mdays.push({ d, left, right, sum: left + right, isToday: i === 0, showLabel: i % 7 === 0 || i === 29 });
+    mdays.push({ d, left, right, sum: left + right, count: dayRecs.length, isToday: i === 0, showLabel: i % 7 === 0 || i === 29 });
   }
   const mmax = Math.max(...mdays.map((x) => x.sum), 1);
   const mtotal = mdays.reduce((s, x) => s + x.sum, 0);
@@ -220,11 +220,13 @@ function render() {
     const X = (i) => PL + iw * i / (mdays.length - 1);
     const Y = (v) => PT + ih - ih * v / mmax;
     const pts = (key) => mdays.map((x, i) => `${X(i).toFixed(1)},${Y(x[key]).toFixed(1)}`).join(" ");
+    const cmax = Math.max(...mdays.map((x) => x.count), 1);
+    const cpts = mdays.map((x, i) => `${X(i).toFixed(1)},${(PT + ih - ih * x.count / cmax).toFixed(1)}`).join(" ");
     const area = `${PL},${PT + ih} ` + pts("sum") + ` ${PL + iw},${PT + ih}`;
     const labels = mdays.map((x, i) => x.showLabel || x.isToday
       ? `<text x="${X(i)}" y="${H - 4}" class="line-label" text-anchor="${i === 0 ? "start" : x.isToday ? "end" : "middle"}">${x.isToday ? "今日" : `${x.d.getMonth() + 1}/${x.d.getDate()}`}</text>` : "").join("");
     const dots = mdays.map((x, i) => x.sum
-      ? `<circle cx="${X(i)}" cy="${Y(x.sum)}" r="${x.isToday ? 3.5 : 2}" class="line-dot"><title>${x.d.getMonth() + 1}/${x.d.getDate()} 合計${x.sum}ml（左${x.left}・右${x.right}）</title></circle>` : "").join("");
+      ? `<circle cx="${X(i)}" cy="${Y(x.sum)}" r="${x.isToday ? 3.5 : 2}" class="line-dot"><title>${x.d.getMonth() + 1}/${x.d.getDate()} ${x.count}回・合計${x.sum}ml（左${x.left}・右${x.right}）</title></circle>` : "").join("");
     $("month-graph").innerHTML = `
     <svg viewBox="0 0 ${W} ${H}" class="line-chart" role="img" aria-label="直近1ヶ月の搾乳量の推移">
       <line x1="${PL}" y1="${PT}" x2="${PL + iw}" y2="${PT}" class="line-grid"/>
@@ -233,9 +235,11 @@ function render() {
       <text x="${PL - 4}" y="${PT + 3}" class="line-label" text-anchor="end">${mmax}</text>
       <text x="${PL - 4}" y="${PT + ih / 2 + 3}" class="line-label" text-anchor="end">${Math.round(mmax / 2)}</text>
       <text x="${PL - 4}" y="${PT + ih + 3}" class="line-label" text-anchor="end">0</text>
+      <text x="${PL + iw}" y="${PT - 3}" class="line-label line-count-label" text-anchor="end">回数 最大${cmax}回</text>
       <polygon points="${area}" class="line-area"/>
       <polyline points="${pts("left")}" class="line-left"/>
       <polyline points="${pts("right")}" class="line-right"/>
+      <polyline points="${cpts}" class="line-count"/>
       <polyline points="${pts("sum")}" class="line-total"/>
       ${dots}${labels}
     </svg>`;

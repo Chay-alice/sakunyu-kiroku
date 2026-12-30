@@ -1,6 +1,6 @@
 /* 搾乳記録 service worker — network-first so updates show right away,
    cache as offline fallback. Bump CACHE_VERSION whenever files change. */
-const CACHE_VERSION = "sakunyu-v9";
+const CACHE_VERSION = "sakunyu-v10";
 const ASSETS = [".", "index.html", "styles.css", "app.js", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
